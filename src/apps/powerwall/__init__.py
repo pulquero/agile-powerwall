@@ -1,3 +1,4 @@
+import asyncio
 import datetime as dt
 import zoneinfo
 import re
@@ -5,6 +6,9 @@ import powerwall_tariff as tariff
 import teslapy_wrapper as api_wrapper
 import json
 from jsondiff import diff
+
+
+UPDATE_LOCK = asyncio.Lock()
 
 
 def get_mpan(config_key, required):
@@ -50,7 +54,7 @@ def refresh_previous_day_rates(mpan, tariff_code, rates, **kwargs):
     mpan_rates = get_rates(mpan)
     if mpan_rates is not None:
         mpan_rates.update_previous_day(tariff_code, rates)
-        update_powerwall_tariff()
+        async_update_powerwall_tariff()
 
 
 @event_trigger("octopus_energy_electricity_current_day_rates")
@@ -59,7 +63,7 @@ def refresh_current_day_rates(mpan, tariff_code, rates, **kwargs):
     mpan_rates = get_rates(mpan)
     if mpan_rates is not None:
         mpan_rates.update_current_day(tariff_code, rates)
-        update_powerwall_tariff()
+        async_update_powerwall_tariff()
 
 
 @event_trigger("octopus_energy_electricity_next_day_rates")
@@ -68,7 +72,7 @@ def refresh_next_day_rates(mpan, tariff_code, rates, **kwargs):
     mpan_rates = get_rates(mpan)
     if mpan_rates is not None:
         mpan_rates.update_next_day(tariff_code, rates)
-        update_powerwall_tariff()
+        async_update_powerwall_tariff()
 
 
 @event_trigger("octopus_energy_all_octoplus_free_electricity_sessions")
@@ -77,7 +81,7 @@ def refresh_free_sessions(account_id, events, **kwargs):
     FREE_SESSIONS.clear()
     for event in events:
         FREE_SESSIONS[event["start"]] = event
-    update_powerwall_tariff()
+    async_update_powerwall_tariff()
 
 
 def set_status_message(value):
@@ -99,6 +103,11 @@ def get_tariff_setting(tariff_code, config_key, default_value):
             break
 
     return config.get(config_key, default_value)
+
+
+def async_update_powerwall_tariff():
+    async with UPDATE_LOCK:
+        update_powerwall_tariff()
 
 
 def update_powerwall_tariff():
@@ -219,6 +228,11 @@ def _get_tariff_data():
     return cache_data
 
 
+def _async_update_powerwall_tariff():
+    async with UPDATE_LOCK:
+        _update_powerwall_tariff()
+
+
 def _update_powerwall_tariff():
     config = pyscript.app_config
 
@@ -305,7 +319,7 @@ def _update_powerwall_tariff():
 
 @time_trigger("once(midnight + 2 min)")
 def update_tariff_data_at_start_of_day(**kwargs):
-    _update_powerwall_tariff()
+    _async_update_powerwall_tariff()
 
 
 @service("powerwall.refresh_tariff_data")
@@ -314,7 +328,7 @@ def refresh_tariff_data():
     name: Refresh Powerwall tariff data
     description: Immediately refreshes Powerwall tariff data with the current values
     """
-    _update_powerwall_tariff()
+    _async_update_powerwall_tariff()
 
 
 @service("powerwall.get_tariff_data", supports_response="only")
