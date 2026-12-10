@@ -30,7 +30,8 @@ JENKS_BREAKS = "jenks"
 DEFAULT_BREAKS = INDIVIDUAL_BREAKS
 DEFAULT_PRICING = "average"
 
-DAYS_IN_WEEK = 7
+WEEK_DAYS = ["Mon", "Tues", "Wed", "Thur", "Fri", "Sat", "Sun"]
+DAYS_IN_WEEK = len(WEEK_DAYS)
 
 
 def get_day_bounds(day_date):
@@ -180,6 +181,11 @@ class Schedule:
     def to_string(self):
         return f"{self.charge_name} {self.assigner_func.__class__.__name__} {self.pricing_func.__class__.__name__}: {self.get_periods()}"
 
+    def to_json(self):
+        return {"charge": self.charge_name,
+                "value": self.get_value(),
+                "periods": [{"start": p[0], "end": p[1]} for p in self.get_periods()]}
+
 
 class WeekSchedules:
     def __init__(self):
@@ -209,6 +215,10 @@ class WeekSchedules:
 
     def to_string(self):
         return self._str("Import", self.import_schedules) + self._str("Export", self.export_schedules)
+
+    def to_json(self):
+        return {"import": [{"day": day, "schedules": [sch.to_json() for sch in schs]} if schs else None for day, schs in zip(WEEK_DAYS, self.import_schedules)],
+                "export": [{"day": day, "schedules": [sch.to_json() for sch in schs]} if schs else None for day, schs in zip(WEEK_DAYS, self.export_schedules)]}
 
 
 class RateFunctions:

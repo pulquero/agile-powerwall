@@ -423,3 +423,12 @@ def get_settings():
         email=pyscript.app_config["email"],
         refresh_token=pyscript.app_config["refresh_token"]
     )
+
+
+@service("powerwall.get_schedules", supports_response="only")
+def get_schedules():
+    """yaml
+    name: Fetches the current tariff schedules
+    description: Fetches the current tariff schedules
+    """
+    return WEEK_SCHEDULES.to_json()
