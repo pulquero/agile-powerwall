@@ -103,7 +103,7 @@ def get_tariff_setting(tariff_code, config_key, default_value):
 
 def update_powerwall_tariff():
     try:
-        IMPORT_RATES.is_valid()
+        import_is_complete = IMPORT_RATES.is_valid()
     except ValueError as err:
         msg = f"Import tariffs: {err}"
         debug(msg)
@@ -112,7 +112,7 @@ def update_powerwall_tariff():
 
     if EXPORT_MPAN:
         try:
-            EXPORT_RATES.is_valid()
+            export_is_complete = EXPORT_RATES.is_valid()
         except ValueError as err:
             msg = f"Export tariffs: {err}"
             debug(msg)
@@ -121,13 +121,16 @@ def update_powerwall_tariff():
 
     _update_powerwall_tariff()
 
-    IMPORT_RATES.reset()
-    EXPORT_RATES.reset()
+    if import_is_complete:
+        IMPORT_RATES.reset()
+        if not get_tariff_setting(IMPORT_RATES.current_tariff, "maintain_history", False):
+            WEEK_SCHEDULES.reset()
 
-    if not get_tariff_setting(IMPORT_RATES.current_tariff, "maintain_history", False):
-        WEEK_SCHEDULES.reset()
-    if not get_tariff_setting(EXPORT_RATES.current_tariff, "maintain_history", False):
-        WEEK_SCHEDULES.reset(export=True)
+    if EXPORT_MPAN:
+        if export_is_complete:
+            EXPORT_RATES.reset()
+            if not get_tariff_setting(EXPORT_RATES.current_tariff, "maintain_history", False):
+                WEEK_SCHEDULES.reset(export=True)
 
 
 def get_breaks(tariff_code, config_key, default_value=None, required=True):
@@ -256,13 +259,18 @@ def _update_powerwall_tariff():
     tariff_change = diff(tariff_data, current_tariff_data)
     debug(f"Tariff diff:\n{tariff_change}")
     if tariff_change:
-        api_wrapper.set_powerwall_tariff(
-            email=config["email"],
-            refresh_token=config["refresh_token"],
-            tariff_data=tariff_data
-        )
-        debug("Powerwall updated")
-        status_msg = f"Tariff data updated at {dt.datetime.now()}"
+        try:
+            api_wrapper.set_powerwall_tariff(
+                email=config["email"],
+                refresh_token=config["refresh_token"],
+                tariff_data=tariff_data
+            )
+            debug("Powerwall updated")
+            status_msg = f"Tariff data updated at {dt.datetime.now()}"
+        except Exception as err:
+            msg = f"Error updating Powerwall: {err}. Tariff data:\n{pretty_tariff_data}\n"
+            log.warning(msg)
+            status_msg = msg
     else:
         status_msg = f"Tariff data checked at {dt.datetime.now()}"
 

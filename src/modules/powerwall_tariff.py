@@ -96,14 +96,18 @@ class Rates:
         self._next_day_updated = dt.date.today()
 
     def is_valid(self):
-        if self._current_day_updated is None or self._previous_day_updated != self._current_day_updated or self._next_day_updated != self._current_day_updated:
-            pending = []
-            if self._previous_day_updated is None or _safe_less_than(self._previous_day_updated, self._current_day_updated) or _safe_less_than(self._previous_day_updated, self._next_day_updated):
-                pending.append("previous day")
-            if self._current_day_updated is None or _safe_less_than(self._current_day_updated, self._previous_day_updated) or _safe_less_than(self._current_day_updated, self._next_day_updated):
-                pending.append("current day")
-            if self._next_day_updated is None or _safe_less_than(self._next_day_updated, self._previous_day_updated) or _safe_less_than(self._next_day_updated, self._current_day_updated):
-                pending.append("next day")
+        pending = []
+        if self._previous_day_updated is None:
+            pending.append("missing previous day")
+        elif _safe_less_than(self._previous_day_updated, self._current_day_updated) or _safe_less_than(self._previous_day_updated, self._next_day_updated):
+            pending.append("out-of-date previous day")
+        if self._current_day_updated is None:
+            pending.append("missing current day")
+        elif _safe_less_than(self._current_day_updated, self._previous_day_updated) or _safe_less_than(self._current_day_updated, self._next_day_updated):
+            pending.append("out-of-date current day")
+        if self._next_day_updated is not None and (_safe_less_than(self._next_day_updated, self._previous_day_updated) or _safe_less_than(self._next_day_updated, self._current_day_updated)):
+            pending.append("out-of-date next day")
+        if len(pending) > 0:
             raise ValueError(f"Waiting for rate data: {', '.join(pending)}")
 
         if len(self.previous_day) > 0 and len(self.current_day) > 0:
@@ -117,6 +121,8 @@ class Rates:
             next_day_start = self.next_day[0]["start"]
             if next_day_start != current_day_end:
                 raise ValueError(f"Current to next day rates are not contiguous: {current_day_end} {next_day_start}")
+
+        return (self._next_day_updated is not None)
 
     def between(self, start, end):
         if self.previous_day or self.current_day or self.next_day:  # pyscript doesn't like empty list comprehensions
